@@ -74,7 +74,7 @@ async function loadTranscriber() {
     };
     if (navigator.gpu) {
       try {
-        return await pipeline("automatic-speech-recognition", "onnx-community/whisper-tiny", {
+        return await pipeline("automatic-speech-recognition", "onnx-community/whisper-small", {
           device: "webgpu",
           dtype: "fp16",
           progress_callback
@@ -83,7 +83,7 @@ async function loadTranscriber() {
         console.warn("WebGPU недоступен, используем процессор:", gpuError);
       }
     }
-    return await pipeline("automatic-speech-recognition", "onnx-community/whisper-tiny", {
+    return await pipeline("automatic-speech-recognition", "onnx-community/whisper-small", {
       dtype: "q8",
       progress_callback
     });
