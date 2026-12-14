@@ -1,7 +1,7 @@
 import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 
 // Загружаем файлы модели через свой Cloudflare Worker.
-env.remoteHost = window.location.origin + "/hf/";
+env.remoteHost = "https://golosar.verzin93.workers.dev/hf/";
 env.remotePathTemplate = "{model}/resolve/{revision}/";
 
 // В Transformers.js 3.8.1 исправляем буквальный сегмент {file}, если он попал в URL.
