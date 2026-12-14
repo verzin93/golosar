@@ -1,8 +1,18 @@
 import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 
-// Загружаем файлы модели через свой Cloudflare Worker, чтобы избежать CORS Hugging Face.
+// Загружаем файлы модели через свой Cloudflare Worker.
 env.remoteHost = window.location.origin + "/hf/";
 env.remotePathTemplate = "{model}/resolve/{revision}/";
+
+// В Transformers.js 3.8.1 исправляем буквальный сегмент {file}, если он попал в URL.
+const nativeFetch = globalThis.fetch.bind(globalThis);
+env.fetch = (input, init) => {
+  if (input instanceof Request) {
+    const fixedRequest = new Request(input.url.replace(/\/\{file\}\//g, "/"), input);
+    return nativeFetch(fixedRequest, init);
+  }
+  return nativeFetch(String(input).replace(/\/\{file\}\//g, "/"), init);
+};
 
 const input = document.getElementById("audioFile");
 const info = document.getElementById("fileInfo");
