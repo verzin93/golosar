@@ -135,7 +135,7 @@ action.addEventListener("click", async () => {
     const audio = await decodeAudio(selected);
     setStatus("Распознаём речь. Не закрывайте эту страницу…");
     const languageValue = document.getElementById("language").value;
-    const options = { chunk_length_s: 30, stride_length_s: 5 };
+    const options = { chunk_length_s: 30, stride_length_s: 5, task: "transcribe" };
     if (languageValue !== "auto") {
       const languageMap = {
         "Русский": "russian",
