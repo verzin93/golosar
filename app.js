@@ -1,4 +1,8 @@
-import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+
+// Загружаем файлы модели через свой Cloudflare Worker, чтобы избежать CORS Hugging Face.
+env.remoteHost = window.location.origin + "/hf/";
+env.remotePathTemplate = "{model}/resolve/{revision}/{file}";
 
 const input = document.getElementById("audioFile");
 const info = document.getElementById("fileInfo");
