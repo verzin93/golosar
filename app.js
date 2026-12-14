@@ -1,7 +1,8 @@
 import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 
-// Загружаем файлы модели через свой Cloudflare Worker.
-env.remoteHost = "https://golosar.verzin93.workers.dev/hf/";
+// Загружаем публичную ONNX-модель напрямую с Hugging Face.
+// Это убирает зависимость от отдельного Cloudflare Worker при смене модели.
+env.remoteHost = "https://huggingface.co/";
 env.remotePathTemplate = "{model}/resolve/{revision}/";
 
 // В Transformers.js 3.8.1 исправляем буквальный сегмент {file}, если он попал в URL.
@@ -74,7 +75,7 @@ async function loadTranscriber() {
     };
     if (navigator.gpu) {
       try {
-        return await pipeline("automatic-speech-recognition", "onnx-community/whisper-tiny", {
+        return await pipeline("automatic-speech-recognition", "onnx-community/whisper-base", {
           device: "webgpu",
           dtype: "fp16",
           progress_callback
@@ -83,7 +84,7 @@ async function loadTranscriber() {
         console.warn("WebGPU недоступен, используем процессор:", gpuError);
       }
     }
-    return await pipeline("automatic-speech-recognition", "onnx-community/whisper-tiny", {
+    return await pipeline("automatic-speech-recognition", "onnx-community/whisper-base", {
       dtype: "q8",
       progress_callback
     });
@@ -96,28 +97,45 @@ async function loadTranscriber() {
 
 async function decodeAudio(file) {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  const OfflineContextClass = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!AudioContextClass) throw new Error("Браузер не поддерживает обработку аудио.");
+
   const context = new AudioContextClass();
   try {
-    const buffer = await file.arrayBuffer();
-    const decoded = await context.decodeAudioData(buffer);
+    const decoded = await context.decodeAudioData(await file.arrayBuffer());
     const targetRate = 16000;
-    const length = Math.ceil(decoded.duration * targetRate);
-    const mono = new Float32Array(length);
-    const channels = [];
-    for (let c = 0; c < decoded.numberOfChannels; c++) channels.push(decoded.getChannelData(c));
-    for (let i = 0; i < length; i++) {
-      const sourceIndex = i * decoded.sampleRate / targetRate;
-      const left = Math.floor(sourceIndex);
-      const right = Math.min(left + 1, decoded.length - 1);
-      const mix = sourceIndex - left;
-      let sample = 0;
-      for (const channel of channels) {
-        sample += channel[left] * (1 - mix) + channel[right] * mix;
-      }
-      mono[i] = sample / channels.length;
+
+    // Сначала аккуратно сводим стерео в моно.
+    const monoBuffer = context.createBuffer(1, decoded.length, decoded.sampleRate);
+    const monoChannel = monoBuffer.getChannelData(0);
+    for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+      const data = decoded.getChannelData(channel);
+      for (let i = 0; i < data.length; i++) monoChannel[i] += data[i] / decoded.numberOfChannels;
     }
-    return mono;
+
+    // Используем качественный ресемплинг браузера вместо простой линейной интерполяции.
+    if (OfflineContextClass) {
+      const outputLength = Math.ceil(decoded.duration * targetRate);
+      const offline = new OfflineContextClass(1, outputLength, targetRate);
+      const source = offline.createBufferSource();
+      source.buffer = monoBuffer;
+      source.connect(offline.destination);
+      source.start(0);
+      const rendered = await offline.startRendering();
+      return new Float32Array(rendered.getChannelData(0));
+    }
+
+    // Резервный путь для старых браузеров.
+    const length = Math.ceil(decoded.duration * targetRate);
+    const output = new Float32Array(length);
+    for (let i = 0; i < length; i++) {
+      const position = i * decoded.sampleRate / targetRate;
+      const left = Math.floor(position);
+      const right = Math.min(left + 1, decoded.length - 1);
+      const fraction = position - left;
+      output[i] = monoChannel[left] * (1 - fraction) + monoChannel[right] * fraction;
+    }
+    return output;
   } finally {
     await context.close();
   }
@@ -135,8 +153,8 @@ action.addEventListener("click", async () => {
     const audio = await decodeAudio(selected);
     setStatus("Распознаём речь. Не закрывайте эту страницу…");
     const languageValue = document.getElementById("language").value;
-    const options = { chunk_length_s: 30, stride_length_s: 5, language: "russian", task: "transcribe" };
-    if (languageValue !== "auto" && languageValue !== "Русский") {
+    const options = { chunk_length_s: 30, stride_length_s: 3, task: "transcribe" };
+    if (languageValue !== "auto") {
       const languageMap = {
         "Русский": "russian",
         "Английский": "english",
