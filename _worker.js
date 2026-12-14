@@ -5,8 +5,11 @@ export default {
     // Only proxy files belonging to the public Whisper Tiny model.
     if (url.pathname.startsWith("/hf/")) {
       const modelPath = url.pathname.slice(4);
-      const allowedPrefix = "onnx-community/whisper-tiny/";
-      if (!modelPath.startsWith(allowedPrefix) || modelPath.includes("..")) {
+      const allowedPrefixes = [
+        "onnx-community/whisper-tiny/",
+        "onnx-community/whisper-small/"
+      ];
+      if (!allowedPrefixes.some(prefix => modelPath.startsWith(prefix)) || modelPath.includes("..")) {
         return new Response("Not found", { status: 404 });
       }
 
